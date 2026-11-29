@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="ocean">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0E0F10">
+<meta name="theme-color" content="#0B132B">
 <meta name="description" content="Catat latihan gym dan lari harianmu.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,7 +16,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="style.css">
+<script>
+  // pasang tema tersimpan sebelum halaman tampil (supaya tidak berkedip)
+  try { var t = localStorage.getItem('fitlog-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
 </head>
 <body>
 <div class="app">
@@ -35,6 +40,10 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15" cy="4" r="2"/><path d="M7 21l3-6 3 2 1 4M5 12l3-4 5 1 3 3 3 1"/></svg>
       <span>Lari</span>
     </button>
+    <button class="nav-btn" data-tab="calc">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c2 3 6 5 6 10a6 6 0 0 1-12 0c0-5 4-7 6-10z"/><path d="M12 13v4M10 15h4"/></svg>
+      <span>Kalori</span>
+    </button>
     <button class="nav-btn" data-tab="history">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span>Riwayat</span>
@@ -50,7 +59,7 @@
       <form id="gym-form" class="form-narrow" novalidate>
         <header class="page-head">
           <div>
-            <span class="kicker lime-t">GYM</span>
+            <span class="kicker accent-t">GYM</span>
             <h1 id="gym-title">Catat latihan</h1>
           </div>
           <button type="button" id="gym-cancel" class="btn ghost" hidden>Batal edit</button>
@@ -92,7 +101,7 @@
           <textarea id="gym-notes" class="input" placeholder="Opsional, mis. bench terasa ringan hari ini"></textarea>
         </label>
 
-        <button type="submit" class="btn primary lime big">Simpan sesi gym</button>
+        <button type="submit" class="btn primary accent big">Simpan sesi gym</button>
       </form>
       <datalist id="ex-list"></datalist>
     </section>
@@ -102,39 +111,55 @@
       <form id="run-form" class="form-narrow" novalidate>
         <header class="page-head">
           <div>
-            <span class="kicker orange-t">LARI</span>
+            <span class="kicker accent-t">LARI</span>
             <h1 id="run-title">Catat lari</h1>
           </div>
           <button type="button" id="run-cancel" class="btn ghost" hidden>Batal edit</button>
         </header>
 
-        <label class="label">Tanggal
-          <input type="date" id="run-date" class="input" required>
-        </label>
-
-        <label class="label">Jarak (km)
-          <input type="number" id="run-km" class="input big" inputmode="decimal" min="0" step="0.01" placeholder="5,0">
-        </label>
+        <div class="grid2">
+          <label class="label">Tanggal
+            <input type="date" id="run-date" class="input" required>
+          </label>
+          <label class="label">Jarak
+            <span class="unit-wrap"><input type="number" id="run-km" class="input num" inputmode="decimal" min="0" step="0.01" placeholder="5,00"><span class="unit">km</span></span>
+          </label>
+        </div>
 
         <div class="field">
-          <span class="label">Waktu tempuh</span>
-          <div class="grid3">
-            <label class="label"><input type="number" id="run-h" class="input mid" inputmode="numeric" min="0" placeholder="0">jam</label>
-            <label class="label"><input type="number" id="run-m" class="input mid" inputmode="numeric" min="0" max="59" placeholder="30">menit</label>
-            <label class="label"><input type="number" id="run-s" class="input mid" inputmode="numeric" min="0" max="59" placeholder="0">detik</label>
+          <div class="label-row"><span>Moving time</span><span>waktu aktif bergerak</span></div>
+          <div class="time-row">
+            <span class="unit-wrap"><input type="number" id="run-h" class="input num" inputmode="numeric" min="0" placeholder="0" aria-label="Moving time, jam"><span class="unit">jam</span></span>
+            <span class="unit-wrap"><input type="number" id="run-m" class="input num" inputmode="numeric" min="0" max="59" placeholder="30" aria-label="Moving time, menit"><span class="unit">mnt</span></span>
+            <span class="unit-wrap"><input type="number" id="run-s" class="input num" inputmode="numeric" min="0" max="59" placeholder="0" aria-label="Moving time, detik"><span class="unit">dtk</span></span>
           </div>
         </div>
 
-        <div class="pace-box" aria-live="polite">
-          <div>
-            <span class="sm orange-soft">Pace (otomatis)</span>
-            <div class="pace-v"><span id="run-pace">–</span> <small>/km</small></div>
-          </div>
-          <div class="right">
-            <span class="sm orange-soft">Kecepatan</span>
-            <div class="speed-v" id="run-speed">–</div>
+        <div class="field">
+          <div class="label-row"><span>Elapsed time</span><span>total termasuk berhenti · opsional</span></div>
+          <div class="time-row">
+            <span class="unit-wrap"><input type="number" id="run-eh" class="input num" inputmode="numeric" min="0" placeholder="0" aria-label="Elapsed time, jam"><span class="unit">jam</span></span>
+            <span class="unit-wrap"><input type="number" id="run-em" class="input num" inputmode="numeric" min="0" max="59" placeholder="0" aria-label="Elapsed time, menit"><span class="unit">mnt</span></span>
+            <span class="unit-wrap"><input type="number" id="run-es" class="input num" inputmode="numeric" min="0" max="59" placeholder="0" aria-label="Elapsed time, detik"><span class="unit">dtk</span></span>
           </div>
         </div>
+
+        <div class="run-summary" aria-live="polite">
+          <div class="hero"><div class="k">Pace rata-rata</div><div class="v"><span id="run-pace">–</span> <small>/km</small></div></div>
+          <div><div class="k">Kecepatan</div><div class="v"><span id="run-speed">–</span> <small>km/j</small></div></div>
+          <div><div class="k">Waktu berhenti</div><div class="v" id="run-rest">–</div></div>
+          <div><div class="k">Kalori</div><div class="v"><span id="run-kcal-est">–</span> <small>kkal</small></div></div>
+        </div>
+
+        <div class="grid2">
+          <label class="label">Elevation gain
+            <span class="unit-wrap"><input type="number" id="run-elev" class="input num" inputmode="numeric" min="0" placeholder="0"><span class="unit">m</span></span>
+          </label>
+          <label class="label">Kalori (opsional)
+            <span class="unit-wrap"><input type="number" id="run-kcal" class="input num" inputmode="numeric" min="0" placeholder="auto"><span class="unit">kkal</span></span>
+          </label>
+        </div>
+        <p class="hint">Kosongkan kalori untuk estimasi otomatis dari berat <b id="run-weight">60</b> kg, atau isi angka dari Strava. <button type="button" data-tab="calc">Ubah berat</button></p>
 
         <div class="field">
           <span class="label">Jenis lari</span>
@@ -159,8 +184,48 @@
           <textarea id="run-notes" class="input" placeholder="Opsional, mis. cuaca adem, km terakhir dipercepat"></textarea>
         </label>
 
-        <button type="submit" class="btn primary orange big">Simpan lari</button>
+        <button type="submit" class="btn primary accent big">Simpan lari</button>
       </form>
+    </section>
+
+    <!-- KEBUTUHAN KALORI -->
+    <section id="tab-calc" class="tab" aria-label="Kebutuhan kalori">
+      <header class="page-head">
+        <div>
+          <span class="kicker accent-t">NUTRISI</span>
+          <h1>Kebutuhan kalori</h1>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="seg-sm" role="group" aria-label="Jenis kelamin" id="p-sex">
+          <button type="button" data-sex="m" class="on" aria-pressed="true">Pria</button>
+          <button type="button" data-sex="f" aria-pressed="false">Wanita</button>
+        </div>
+        <div class="grid3">
+          <label class="label">Berat
+            <span class="unit-wrap"><input type="number" id="p-weight" class="input num" inputmode="decimal" min="20" max="300" step="0.1" placeholder="60"><span class="unit">kg</span></span>
+          </label>
+          <label class="label">Tinggi
+            <span class="unit-wrap"><input type="number" id="p-height" class="input num" inputmode="numeric" min="100" max="250" placeholder="170"><span class="unit">cm</span></span>
+          </label>
+          <label class="label">Usia
+            <span class="unit-wrap"><input type="number" id="p-age" class="input num" inputmode="numeric" min="10" max="100" placeholder="25"><span class="unit">th</span></span>
+          </label>
+        </div>
+        <label class="label">Aktivitas harian
+          <select id="p-act" class="input">
+            <option value="1.2">Jarang olahraga</option>
+            <option value="1.375">Ringan · olahraga 1–3x/minggu</option>
+            <option value="1.55">Sedang · olahraga 3–5x/minggu</option>
+            <option value="1.725">Berat · olahraga 6–7x/minggu</option>
+            <option value="1.9">Sangat berat · atlet / kerja fisik</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="calc-result" class="stack"></div>
+      <p class="xs muted">Dihitung dengan rumus Mifflin-St Jeor. Ini estimasi umum, bukan saran medis. Kebutuhan tiap orang bisa berbeda.</p>
     </section>
 
     <!-- RIWAYAT (diisi oleh app.js) -->

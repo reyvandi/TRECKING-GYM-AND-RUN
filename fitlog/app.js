@@ -17,12 +17,19 @@ const COMMON_EX = [
   'Leg curl', 'Leg extension', 'Calf raise', 'Plank', 'Crunch', 'Leg raise'
 ];
 const BACKUP_REMIND_DAYS = 7;
-const C = { lime: '#C8F25A', orange: '#FF8A3D' };
+// Warna diambil dari tema aktif di themes.css
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (k) => cs.getPropertyValue(k).trim();
+  return { accent: v('--accent'), run: v('--accent'), gym: v('--gym'), gymBlock: v('--steel'), bg: v('--bg'), text: v('--text'), warn: v('--warn'), red: v('--red') };
+}
+let C = readColors();
 
 const ICON = {
   gym: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>',
   run: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15" cy="4" r="2"/><path d="M7 21l3-6 3 2 1 4M5 12l3-4 5 1 3 3 3 1"/></svg>',
   flame: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 2 3 4"/></svg>',
+  palette: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-1.3-1-1.7-1-2.9 0-1 .8-1.5 1.8-1.5H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>',
   edit: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -66,14 +73,14 @@ function fmtPace(spk) {
 
 /* ---------- storage ---------- */
 function defaultDb() {
-  return { gym: [], runs: [], templates: [], goals: { km: 20, gym: 4 }, lastBackup: null };
+  return { gym: [], runs: [], templates: [], goals: { km: 20, gym: 4 }, profile: { sex: 'm', weight: null, height: null, age: null, act: 1.55 }, lastBackup: null };
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d && Array.isArray(d.gym) && Array.isArray(d.runs)) {
       const base = defaultDb();
-      return { ...base, ...d, goals: { ...base.goals, ...(d.goals || {}) }, templates: Array.isArray(d.templates) ? d.templates : [] };
+      return { ...base, ...d, goals: { ...base.goals, ...(d.goals || {}) }, profile: { ...base.profile, ...(d.profile || {}) }, templates: Array.isArray(d.templates) ? d.templates : [] };
     }
   } catch (e) { /* data rusak / storage tidak tersedia */ }
   return defaultDb();
@@ -118,7 +125,7 @@ function promptBox(title, placeholder, value = '') {
   return new Promise((res) => {
     openModal(
       `<h3>${esc(title)}</h3><input class="input" id="pb-in" placeholder="${esc(placeholder)}" value="${esc(value)}">
-       <div class="row-btns"><button class="btn ghost" data-a="no">Batal</button><button class="btn primary lime" data-a="yes">Simpan</button></div>`,
+       <div class="row-btns"><button class="btn ghost" data-a="no">Batal</button><button class="btn primary accent" data-a="yes">Simpan</button></div>`,
       (b) => {
         const i = $('#pb-in', b);
         setTimeout(() => i.focus(), 50);
@@ -142,6 +149,8 @@ function showTab(t) {
   if (t === 'home') renderHome();
   if (t === 'history') renderHistory();
   if (t === 'gym') renderExercises();
+  if (t === 'calc') renderCalc();
+  if (t === 'run') updatePace();
   window.scrollTo(0, 0);
 }
 
@@ -203,7 +212,7 @@ function resetGymForm() {
 }
 function renderMuscles() {
   $('#gym-muscles').innerHTML = MUSCLES.map((m) =>
-    `<button type="button" class="chip lime ${gymMuscles.has(m) ? 'on' : ''}" data-muscle="${m}" aria-pressed="${gymMuscles.has(m)}">${m}</button>`
+    `<button type="button" class="chip ${gymMuscles.has(m) ? 'on' : ''}" data-muscle="${m}" aria-pressed="${gymMuscles.has(m)}">${m}</button>`
   ).join('');
 }
 function renderExercises() {
@@ -396,11 +405,22 @@ let runEdit = null;
 let runType = 'Santai';
 let runFeel = 0;
 
-const runSec = () => (Number($('#run-h').value) || 0) * 3600 + (Number($('#run-m').value) || 0) * 60 + (Number($('#run-s').value) || 0);
+const hmsSec = (h, m, s) => (Number($(h).value) || 0) * 3600 + (Number($(m).value) || 0) * 60 + (Number($(s).value) || 0);
+const runSec = () => hmsSec('#run-h', '#run-m', '#run-s');           // moving time
+const elapsedSec = () => hmsSec('#run-eh', '#run-em', '#run-es');    // elapsed time
+const bodyWeight = () => Number(db.profile.weight) || 60;
+// estimasi kalori lari: ±1,036 kkal per kg berat badan per km
+const estKcal = (km, weight = bodyWeight()) => Math.round(km * weight * 1.036);
+const runKcal = (r) => (r.kcal ? r.kcal : estKcal(r.km));
+function setHms(prefix, sec) {
+  $(`#run-${prefix}h`).value = Math.floor(sec / 3600) || '';
+  $(`#run-${prefix}m`).value = Math.floor((sec % 3600) / 60) || '';
+  $(`#run-${prefix}s`).value = sec % 60 || '';
+}
 
 function renderRunChips() {
   $('#run-types').innerHTML = RUN_TYPES.map((t) =>
-    `<button type="button" class="chip orange ${runType === t ? 'on' : ''}" data-type="${t}" aria-pressed="${runType === t}">${t}</button>`
+    `<button type="button" class="chip ${runType === t ? 'on' : ''}" data-type="${t}" aria-pressed="${runType === t}">${t}</button>`
   ).join('');
   $('#run-feel').innerHTML = FEELS.map((f, i) =>
     `<button type="button" class="${runFeel === i + 1 ? 'on' : ''}" data-feel="${i + 1}" aria-pressed="${runFeel === i + 1}" aria-label="Rasa ${i + 1}: ${f}"><b>${i + 1}</b><small>${f}</small></button>`
@@ -409,27 +429,32 @@ function renderRunChips() {
 function updatePace() {
   const km = parseFloat($('#run-km').value);
   const sec = runSec();
+  const el = elapsedSec();
   if (km > 0 && sec > 0) {
     $('#run-pace').textContent = fmtPace(sec / km);
-    $('#run-speed').textContent = fmtNum(km / (sec / 3600)) + ' km/j';
+    $('#run-speed').textContent = fmtNum(km / (sec / 3600));
   } else {
     $('#run-pace').textContent = '–';
     $('#run-speed').textContent = '–';
   }
+  $('#run-rest').textContent = el > sec && sec > 0 ? fmtDur(el - sec) : '–';
+  const manual = Number($('#run-kcal').value);
+  $('#run-kcal-est').textContent = manual > 0 ? fmtNum(manual, 0) : km > 0 ? fmtNum(estKcal(km), 0) : '–';
+  $('#run-weight').textContent = fmtNum(bodyWeight());
 }
 function resetRunForm() {
   runEdit = null;
   runType = 'Santai';
   runFeel = 0;
   $('#run-date').value = todayIso();
-  ['run-km', 'run-h', 'run-m', 'run-s', 'run-loc', 'run-hr', 'run-notes'].forEach((id) => { $('#' + id).value = ''; });
+  ['run-km', 'run-h', 'run-m', 'run-s', 'run-eh', 'run-em', 'run-es', 'run-elev', 'run-kcal', 'run-loc', 'run-hr', 'run-notes'].forEach((id) => { $('#' + id).value = ''; });
   $('#run-title').textContent = 'Catat lari';
   $('#run-cancel').hidden = true;
   renderRunChips();
   updatePace();
 }
 function initRunForm() {
-  ['run-km', 'run-h', 'run-m', 'run-s'].forEach((id) => $('#' + id).addEventListener('input', updatePace));
+  ['run-km', 'run-h', 'run-m', 'run-s', 'run-eh', 'run-em', 'run-es', 'run-kcal'].forEach((id) => $('#' + id).addEventListener('input', updatePace));
   $('#run-types').addEventListener('click', (e) => {
     const b = e.target.closest('[data-type]');
     if (b) { runType = b.dataset.type; renderRunChips(); }
@@ -446,13 +471,20 @@ function saveRun(e) {
   const km = parseFloat($('#run-km').value);
   if (!(km > 0)) { toast('Isi jarak lari dulu'); $('#run-km').focus(); return; }
   const sec = runSec();
-  if (!(sec > 0)) { toast('Isi waktu tempuh dulu'); $('#run-m').focus(); return; }
+  if (!(sec > 0)) { toast('Isi moving time dulu'); $('#run-m').focus(); return; }
+  const el = elapsedSec();
+  if (el && el < sec) { toast('Elapsed time tidak boleh lebih kecil dari moving time'); $('#run-em').focus(); return; }
+  const kcalIn = Math.round(Number($('#run-kcal').value) || 0);
   const old = runEdit ? db.runs.find((r) => r.id === runEdit) : null;
   const entry = {
     id: runEdit || uid(),
     date: $('#run-date').value || todayIso(),
     km: Math.round(km * 100) / 100,
     sec,
+    elapsed: el || sec,
+    elev: Math.max(0, Math.round(Number($('#run-elev').value) || 0)),
+    kcal: kcalIn > 0 ? kcalIn : estKcal(km),
+    kcalManual: kcalIn > 0,
     type: runType,
     feel: runFeel,
     location: $('#run-loc').value.trim(),
@@ -475,9 +507,10 @@ function editRun(id) {
   runFeel = r.feel || 0;
   $('#run-date').value = r.date;
   $('#run-km').value = r.km;
-  $('#run-h').value = Math.floor(r.sec / 3600) || '';
-  $('#run-m').value = Math.floor((r.sec % 3600) / 60) || '';
-  $('#run-s').value = r.sec % 60 || '';
+  setHms('', r.sec);
+  if (r.elapsed && r.elapsed > r.sec) setHms('e', r.elapsed); else setHms('e', 0);
+  $('#run-elev').value = r.elev || '';
+  $('#run-kcal').value = r.kcalManual ? r.kcal : '';
   $('#run-loc').value = r.location || '';
   $('#run-hr').value = r.hr || '';
   $('#run-notes').value = r.notes || '';
@@ -510,7 +543,9 @@ function weekData() {
   const runs = db.runs.filter(inWeek);
   const km = runs.reduce((a, r) => a + r.km, 0);
   const sec = runs.reduce((a, r) => a + r.sec, 0);
-  return { gym, runs, km, sec };
+  const elev = runs.reduce((a, r) => a + (r.elev || 0), 0);
+  const kcal = runs.reduce((a, r) => a + runKcal(r), 0);
+  return { gym, runs, km, sec, elev, kcal };
 }
 function gymTitle(g) {
   return g.muscles.length ? g.muscles.join(' & ') : 'Sesi gym';
@@ -524,7 +559,10 @@ function gymMeta(g) {
   return parts.join(' · ') || 'Tanpa detail';
 }
 function runMeta(r) {
-  return `${fmtDur(r.sec)} · ${fmtPace(r.sec / r.km)}/km`;
+  const parts = [fmtDur(r.sec), `${fmtPace(r.sec / r.km)}/km`];
+  if (r.elev) parts.push(`↑${fmtNum(r.elev, 0)} m`);
+  parts.push(`${fmtNum(runKcal(r), 0)} kkal`);
+  return parts.join(' · ');
 }
 function progressSeries(name) {
   const k = name.toLowerCase();
@@ -571,9 +609,12 @@ function renderHome() {
   const head = `
     <header class="page-head">
       <div><span class="muted sm">${fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>${greeting()}!</h1></div>
-      ${st ? `<span class="pill">${ICON.flame} ${st} hari</span>` : ''}
+      <div class="head-actions">
+        ${st ? `<span class="pill">${ICON.flame} ${st} hari</span>` : ''}
+        <button class="icon-btn" data-act="theme" aria-label="Ganti tema">${ICON.palette}</button>
+      </div>
     </header>`;
-  const quick = `<div class="quick"><button class="btn primary lime" data-go="gym">+ Catat gym</button><button class="btn primary orange" data-go="run">+ Catat lari</button></div>`;
+  const quick = `<div class="quick"><button class="btn primary accent" data-go="gym">+ Catat gym</button><button class="btn primary accent" data-go="run">+ Catat lari</button></div>`;
 
   if (!db.gym.length && !db.runs.length) {
     el.innerHTML = head + `
@@ -593,8 +634,8 @@ function renderHome() {
   const todayGym = db.gym.filter((g) => g.date === t).sort(byDateDesc);
   const todayRuns = db.runs.filter((r) => r.date === t).sort(byDateDesc);
   const todayItems = [
-    ...todayGym.map((g) => `<div class="entry"><div class="ic" style="background:${C.lime}">${ICON.gym}</div><div class="txt"><span class="t">Gym · ${esc(gymTitle(g))}</span><span class="sm muted">${esc(gymMeta(g))}</span></div></div>`),
-    ...todayRuns.map((r) => `<div class="entry"><div class="ic" style="background:${C.orange}">${ICON.run}</div><div class="txt"><span class="t">Lari · ${fmtNum(r.km, 2)} km</span><span class="sm muted">${runMeta(r)}</span></div></div>`)
+    ...todayGym.map((g) => `<div class="entry"><div class="ic" style="background:${C.gymBlock};color:${C.text}">${ICON.gym}</div><div class="txt"><span class="t">Gym · ${esc(gymTitle(g))}</span><span class="sm muted">${esc(gymMeta(g))}</span></div></div>`),
+    ...todayRuns.map((r) => `<div class="entry"><div class="ic" style="background:${C.run}">${ICON.run}</div><div class="txt"><span class="t">Lari · ${fmtNum(r.km, 2)} km</span><span class="sm muted">${runMeta(r)}</span></div></div>`)
   ];
 
   const goalKm = db.goals.km || 0, goalGym = db.goals.gym || 0;
@@ -604,23 +645,25 @@ function renderHome() {
       <div class="section-title"><h2>Target minggu ini</h2><button class="btn link" data-act="edit-goals">Ubah</button></div>
       <div class="goal">
         <div class="goal-top"><span class="muted">Lari</span><span><b>${fmtNum(w.km)}</b> / ${fmtNum(goalKm)} km</span></div>
-        <div class="progress" role="progressbar" aria-valuenow="${pct(w.km, goalKm)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres target lari"><span style="width:${pct(w.km, goalKm)}%;background:${C.orange}"></span></div>
+        <div class="progress" role="progressbar" aria-valuenow="${pct(w.km, goalKm)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres target lari"><span style="width:${pct(w.km, goalKm)}%;background:${C.run}"></span></div>
       </div>
       <div class="goal">
         <div class="goal-top"><span class="muted">Sesi gym</span><span><b>${w.gym.length}</b> / ${goalGym} sesi</span></div>
-        <div class="progress" role="progressbar" aria-valuenow="${pct(w.gym.length, goalGym)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres target gym"><span style="width:${pct(w.gym.length, goalGym)}%;background:${C.lime}"></span></div>
+        <div class="progress" role="progressbar" aria-valuenow="${pct(w.gym.length, goalGym)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres target gym"><span style="width:${pct(w.gym.length, goalGym)}%;background:${C.gym}"></span></div>
       </div>
-      ${pct(w.km, goalKm) >= 100 && pct(w.gym.length, goalGym) >= 100 ? '<p class="sm lime-t">Mantap, semua target minggu ini tercapai!</p>' : ''}
+      ${pct(w.km, goalKm) >= 100 && pct(w.gym.length, goalGym) >= 100 ? '<p class="sm accent-t">Mantap, semua target minggu ini tercapai!</p>' : ''}
     </section>`;
 
   const statsCard = `
     <section class="field">
       <h2>Minggu ini</h2>
       <div class="stats">
-        <div class="stat"><span class="k">Sesi gym</span><span class="v lime-t">${w.gym.length}</span></div>
-        <div class="stat"><span class="k">Total lari</span><span class="v orange-t">${fmtNum(w.km)} <span class="u">km</span></span></div>
-        <div class="stat"><span class="k">Waktu lari</span><span class="v">${w.sec ? fmtDurShort(w.sec) : '–'}</span></div>
+        <div class="stat"><span class="k">Sesi gym</span><span class="v accent-t">${w.gym.length}</span></div>
+        <div class="stat"><span class="k">Total lari</span><span class="v accent-t">${fmtNum(w.km)} <span class="u">km</span></span></div>
+        <div class="stat"><span class="k">Moving time</span><span class="v">${w.sec ? fmtDurShort(w.sec) : '–'}</span></div>
         <div class="stat"><span class="k">Pace rata-rata</span><span class="v">${w.km ? fmtPace(w.sec / w.km) : '–'} <span class="u">/km</span></span></div>
+        <div class="stat"><span class="k">Elevation gain</span><span class="v">${fmtNum(w.elev, 0)} <span class="u">m</span></span></div>
+        <div class="stat"><span class="k">Kalori lari</span><span class="v">${fmtNum(w.kcal, 0)} <span class="u">kkal</span></span></div>
       </div>
     </section>`;
 
@@ -632,13 +675,13 @@ function renderHome() {
   const maxKm = Math.max(1, ...kmByDay);
   const chartCard = `
     <section class="card">
-      <div class="section-title"><h2>Km 7 hari terakhir</h2><div class="legend"><span><i class="dot" style="background:${C.lime}"></i>hari gym</span></div></div>
+      <div class="section-title"><h2>Km 7 hari terakhir</h2><div class="legend"><span><i class="dot" style="background:${C.gym}"></i>hari gym</span></div></div>
       <div class="bars">
         ${days.map((d, i) => `
           <div class="bar-col">
             <span class="n">${kmByDay[i] ? fmtNum(kmByDay[i]) : '–'}</span>
             <div class="bar ${kmByDay[i] ? '' : 'zero'}" style="height:${kmByDay[i] ? Math.max(6, Math.round((kmByDay[i] / maxKm) * 100)) : 4}px"></div>
-            <i class="dot" style="background:${gymDays.has(d) ? C.lime : 'transparent'}"></i>
+            <i class="dot" style="background:${gymDays.has(d) ? C.gym : 'transparent'}"></i>
             <span class="d ${d === t ? 'today' : ''}">${fmtDate(d, { weekday: 'short' }).replace('.', '')}</span>
           </div>`).join('')}
       </div>
@@ -679,6 +722,7 @@ function renderHome() {
     longest && ['Lari terjauh', `${fmtNum(longest.km, 2)} km`],
     fastest && ['Pace tercepat', `${fmtPace(fastest.sec / fastest.km)} /km`],
     heavy && ['Beban terberat', `${esc(heavy.name)} · ${fmtNum(heavy.kg)} kg`],
+    db.runs.some((r) => r.elev) && ['Elevasi tertinggi', `${fmtNum(Math.max(...db.runs.map((r) => r.elev || 0)), 0)} m`],
     ['Total sesi gym', `${db.gym.length}`],
     ['Total jarak lari', `${fmtNum(db.runs.reduce((a, r) => a + r.km, 0))} km`]
   ].filter(Boolean);
@@ -733,12 +777,12 @@ function lineChart(series) {
   const pts = series.map((s, i) => `${x(i).toFixed(1)},${y(s.kg).toFixed(1)}`).join(' ');
   const first = series[0].kg, last = series[series.length - 1].kg;
   const diff = last - first;
-  const diffTxt = diff > 0 ? `<span class="lime-t">naik ${fmtNum(diff)} kg</span>` : diff < 0 ? `<span class="orange-t">turun ${fmtNum(-diff)} kg</span>` : 'stabil';
+  const diffTxt = diff > 0 ? `<span class="accent-t">naik ${fmtNum(diff)} kg</span>` : diff < 0 ? `<span class="muted">turun ${fmtNum(-diff)} kg</span>` : 'stabil';
   return `
     <svg viewBox="0 0 ${W} ${H}" class="line-chart" role="img" aria-label="Grafik beban maksimal per sesi">
       <line x1="${PX}" y1="${H - PB}" x2="${W - PX}" y2="${H - PB}" stroke="#2A2C2F"/>
-      <polyline points="${pts}" fill="none" stroke="${C.lime}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-      ${series.map((s, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(s.kg).toFixed(1)}" r="4" fill="#0E0F10" stroke="${C.lime}" stroke-width="2"/>
+      <polyline points="${pts}" fill="none" stroke="${C.accent}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${series.map((s, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(s.kg).toFixed(1)}" r="4" fill="${C.bg}" stroke="${C.accent}" stroke-width="2"/>
         <text x="${x(i).toFixed(1)}" y="${(y(s.kg) - 9).toFixed(1)}" text-anchor="middle" class="ct">${fmtNum(s.kg)}</text>`).join('')}
       <text x="${PX}" y="${H - 6}" class="ct m">${shortDate(series[0].date)}</text>
       <text x="${W - PX}" y="${H - 6}" text-anchor="end" class="ct m">${shortDate(series[series.length - 1].date)}</text>
@@ -753,7 +797,7 @@ function editGoals() {
       <label class="label">Lari (km)<input class="input" id="g-km" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(db.goals.km)}"></label>
       <label class="label">Sesi gym<input class="input" id="g-gym" type="number" inputmode="numeric" min="0" value="${esc(db.goals.gym)}"></label>
     </div>
-    <div class="row-btns"><button class="btn ghost" data-a="no">Batal</button><button class="btn primary lime" data-a="yes">Simpan</button></div>`,
+    <div class="row-btns"><button class="btn ghost" data-a="no">Batal</button><button class="btn primary accent" data-a="yes">Simpan</button></div>`,
   (b) => {
     $('[data-a=no]', b).onclick = closeModal;
     $('[data-a=yes]', b).onclick = () => {
@@ -792,7 +836,7 @@ function renderHistory() {
     const ds = `${calMonth}-${pad(d)}`;
     const g = gymSet.has(ds), r = runSet.has(ds);
     cells += `<button class="cal-day ${ds === t ? 'today' : ''} ${ds === selDay ? 'sel' : ''}" data-day="${ds}" aria-label="${fmtDate(ds, { weekday: 'long', day: 'numeric', month: 'long' })}${g ? ', gym' : ''}${r ? ', lari' : ''}" aria-pressed="${ds === selDay}">
-      <span>${d}</span><span class="cal-dots">${g ? `<i style="background:${C.lime}"></i>` : ''}${r ? `<i style="background:${C.orange}"></i>` : ''}</span></button>`;
+      <span>${d}</span><span class="cal-dots">${g ? `<i style="background:${C.gym}"></i>` : ''}${r ? `<i style="background:${C.run}"></i>` : ''}</span></button>`;
   }
   db.gym.forEach((g) => { if (g.date.startsWith(calMonth)) mGym++; });
   db.runs.forEach((r) => { if (r.date.startsWith(calMonth)) mKm += r.km; });
@@ -822,9 +866,9 @@ function renderHistory() {
     if (it.kind === 'gym') {
       const ex = it.exercises.map((e) => `${e.name} (${setsText(e.sets)})`).join(' · ');
       return `<div class="card hist-item">
-        <div class="stripe" style="background:${C.lime}"></div>
+        <div class="stripe" style="background:${C.gym}"></div>
         <div class="hist-body">
-          <span class="kind lime-t">GYM</span>
+          <span class="kind gym-t">GYM</span>
           <span class="t">${esc(gymTitle(it))}</span>
           <span class="sm muted">${esc(gymMeta(it))}</span>
           ${ex ? `<span class="x">${esc(ex)}</span>` : ''}
@@ -836,11 +880,11 @@ function renderHistory() {
         </div>
       </div>`;
     }
-    const extra = [it.location, it.feel ? `Rasa: ${FEELS[it.feel - 1]}` : '', it.hr ? `${it.hr} bpm` : ''].filter(Boolean).join(' · ');
+    const extra = [it.elapsed > it.sec ? `Elapsed ${fmtDur(it.elapsed)}` : '', it.location, it.feel ? `Rasa: ${FEELS[it.feel - 1]}` : '', it.hr ? `${it.hr} bpm` : ''].filter(Boolean).join(' · ');
     return `<div class="card hist-item">
-      <div class="stripe" style="background:${C.orange}"></div>
+      <div class="stripe" style="background:${C.run}"></div>
       <div class="hist-body">
-        <span class="kind orange-t">LARI</span>
+        <span class="kind accent-t">LARI</span>
         <span class="t">${fmtNum(it.km, 2)} km · ${esc(it.type || 'Lari')}</span>
         <span class="sm muted">${runMeta(it)}</span>
         ${extra ? `<span class="x">${esc(extra)}</span>` : ''}
@@ -855,7 +899,7 @@ function renderHistory() {
 
   const listHtml = groups.length
     ? groups.map((g) => `<section class="stack"><h2 class="group-date">${dateLabel(g.date)}</h2>${g.items.map(card).join('')}</section>`).join('')
-    : `<div class="card"><p class="muted">${selDay ? 'Tidak ada catatan di tanggal ini.' : 'Belum ada catatan.'}</p>${selDay ? '' : '<div class="quick"><button class="btn primary lime" data-go="gym">+ Catat gym</button><button class="btn primary orange" data-go="run">+ Catat lari</button></div>'}</div>`;
+    : `<div class="card"><p class="muted">${selDay ? 'Tidak ada catatan di tanggal ini.' : 'Belum ada catatan.'}</p>${selDay ? '' : '<div class="quick"><button class="btn primary accent" data-go="gym">+ Catat gym</button><button class="btn primary accent" data-go="run">+ Catat lari</button></div>'}</div>`;
 
   el.innerHTML = `
     <header class="page-head"><div><h1>Riwayat</h1></div></header>
@@ -874,7 +918,7 @@ function renderHistory() {
             ${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d) => `<span class="cal-wd">${d}</span>`).join('')}
             ${cells}
           </div>
-          <div class="legend"><span><i class="dot" style="background:${C.lime}"></i>${mGym} sesi gym</span><span><i class="dot" style="background:${C.orange}"></i>${fmtNum(mKm)} km lari</span></div>
+          <div class="legend"><span><i class="dot" style="background:${C.gym}"></i>${mGym} sesi gym</span><span><i class="dot" style="background:${C.run}"></i>${fmtNum(mKm)} km lari</span></div>
           ${selDay ? `<button class="btn sm" data-act="clear-day">Tampilkan semua tanggal</button>` : '<p class="sm muted">Ketuk tanggal untuk melihat catatan hari itu.</p>'}
         </section>
       </div>
@@ -904,7 +948,7 @@ async function deleteEntry(kind, id) {
 
 /* ---------- backup ---------- */
 function exportData() {
-  const data = { app: 'fitlog', version: 1, exported: new Date().toISOString(), gym: db.gym, runs: db.runs, templates: db.templates, goals: db.goals };
+  const data = { app: 'fitlog', version: 2, exported: new Date().toISOString(), gym: db.gym, runs: db.runs, templates: db.templates, goals: db.goals, profile: db.profile };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -935,6 +979,7 @@ function validEntries(arr, kind) {
     }
     return {
       id: String(x.id || uid()), date: x.date, km: Number(x.km) || 0, sec: Number(x.sec) || 0,
+      elapsed: Number(x.elapsed) || Number(x.sec) || 0, elev: Number(x.elev) || 0, kcal: Number(x.kcal) || 0, kcalManual: !!x.kcalManual,
       type: RUN_TYPES.includes(x.type) ? x.type : 'Santai', feel: Number(x.feel) || 0,
       location: String(x.location || ''), hr: Number(x.hr) || 0, notes: String(x.notes || ''), created: Number(x.created) || Date.now()
     };
@@ -955,11 +1000,14 @@ function importData(file) {
       gym, runs,
       templates: Array.isArray(data.templates) ? data.templates.filter((t) => t && t.name && Array.isArray(t.exercises)) : [],
       goals: { ...defaultDb().goals, ...(data.goals || {}) },
+      profile: { ...defaultDb().profile, ...(data.profile || {}) },
       lastBackup: todayIso()
     };
     save();
     refreshDatalist();
     renderTemplateSelect();
+    fillCalcInputs();
+    calcBuilt = false;
     renderHistory();
     toast('Data berhasil diimpor');
   };
@@ -973,8 +1021,239 @@ async function wipeAll() {
   refreshDatalist();
   resetGymForm();
   resetRunForm();
+  fillCalcInputs();
+  calcBuilt = false;
   renderHistory();
   toast('Semua data dihapus');
+}
+
+
+/* =========================================================
+   KEBUTUHAN KALORI (Mifflin-St Jeor)
+   ========================================================= */
+const ACT_LABEL = { 1.2: 'jarang olahraga', 1.375: 'aktivitas ringan', 1.55: 'aktivitas sedang', 1.725: 'aktivitas berat', 1.9: 'aktivitas sangat berat' };
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function countUp(el, to, dec = 0) {
+  if (!el) return;
+  const from = Number(el.dataset.v || 0);
+  el.dataset.v = to;
+  if (reduceMotion || from === to) { el.textContent = fmtNum(to, dec); return; }
+  const t0 = performance.now(), dur = 650;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmtNum(from + (to - from) * e, dec);
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function calcNumbers(p) {
+  const w = Number(p.weight), h = Number(p.height), a = Number(p.age), act = Number(p.act) || 1.55;
+  if (!(w >= 20 && h >= 100 && a >= 10)) return null;
+  const bmr = 10 * w + 6.25 * h - 5 * a + (p.sex === 'f' ? -161 : 5);
+  const tdee = bmr * act;
+  const bmi = w / Math.pow(h / 100, 2);
+  const macro = (kcal, proteinPerKg) => {
+    const pG = Math.round(w * proteinPerKg);
+    const fG = Math.round((kcal * 0.25) / 9);
+    const cG = Math.max(0, Math.round((kcal - pG * 4 - fG * 9) / 4));
+    return { p: pG, c: cG, f: fG };
+  };
+  const diet = Math.round(Math.max(tdee - 500, bmr));
+  const keep = Math.round(tdee);
+  const bulk = Math.round(tdee + 300);
+  return {
+    bmr: Math.round(bmr), tdee: keep, bmi,
+    ideal: [18.5 * Math.pow(h / 100, 2), 24.9 * Math.pow(h / 100, 2)],
+    plans: [
+      { id: 'diet', name: 'Diet (cutting)', kcal: diet, note: 'Defisit ±500 kkal · turun ±0,5 kg/minggu', m: macro(diet, 2.0) },
+      { id: 'keep', name: 'Maintenance', kcal: keep, note: 'Menjaga berat badan saat ini', m: macro(keep, 1.6) },
+      { id: 'bulk', name: 'Bulking (lean bulk)', kcal: bulk, note: 'Surplus ±300 kkal · naik ±0,25–0,5 kg/minggu', m: macro(bulk, 1.8) }
+    ]
+  };
+}
+function bmiInfo(b) {
+  if (b < 18.5) return { label: 'Kurus', color: C.warn };
+  if (b < 25) return { label: 'Normal', color: C.accent };
+  if (b < 30) return { label: 'Berlebih', color: C.warn };
+  return { label: 'Obesitas', color: C.red };
+}
+
+let calcBuilt = false;
+function fillCalcInputs() {
+  const p = db.profile;
+  $('#p-weight').value = p.weight ?? '';
+  $('#p-height').value = p.height ?? '';
+  $('#p-age').value = p.age ?? '';
+  $('#p-act').value = String(p.act || 1.55);
+  $$('#p-sex button').forEach((b) => {
+    const on = b.dataset.sex === (p.sex || 'm');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
+function renderCalc() {
+  const box = $('#calc-result');
+  const n = calcNumbers(db.profile);
+  if (!n) {
+    calcBuilt = false;
+    box.innerHTML = `<div class="card"><p class="muted">Isi berat, tinggi, dan usia untuk melihat kebutuhan kalori harian, BMI, dan 3 rencana: diet, maintenance, dan bulking.</p></div>`;
+    return;
+  }
+  if (!calcBuilt) {
+    const C_RING = 2 * Math.PI * 42;
+    box.innerHTML = `
+      <section class="card tdee-hero">
+        <span class="card-label">Kalori harian (TDEE)</span>
+        <div class="big-num"><span id="c-tdee">0</span> <small>kkal/hari</small></div>
+        <p class="sm muted">BMR <b id="c-bmr" style="color:var(--text)">0</b> kkal × faktor <span id="c-act"></span></p>
+        <p class="sm accent-soft" id="c-today"></p>
+      </section>
+      <section class="card bmi-card">
+        <div class="ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/>
+            <circle class="val" id="c-ring" cx="50" cy="50" r="42" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C_RING.toFixed(1)}" stroke-dashoffset="${C_RING.toFixed(1)}"/>
+          </svg>
+          <div class="center"><b id="c-bmi">0</b><span>BMI</span></div>
+        </div>
+        <div class="stack" style="gap:4px;min-width:0">
+          <span class="card-label">Indeks massa tubuh</span>
+          <span style="font-weight:700;font-size:18px" id="c-bmi-label"></span>
+          <span class="sm muted" id="c-ideal"></span>
+        </div>
+      </section>
+      <h2 style="margin-top:4px">Pilih target kamu</h2>
+      ${n.plans.map((pl) => `
+        <section class="plan ${pl.id === 'keep' ? 'main' : ''}">
+          <div class="plan-top"><span class="name">${pl.name}</span><span class="num"><span id="c-${pl.id}">0</span> <small>kkal</small></span></div>
+          <span class="xs muted">${pl.note}</span>
+          <div class="macro-bar" aria-hidden="true">
+            <span id="c-${pl.id}-pb" style="background:${C.accent};flex-grow:1"></span>
+            <span id="c-${pl.id}-cb" style="background:${C.gym};flex-grow:1"></span>
+            <span id="c-${pl.id}-fb" style="background:${C.gymBlock};flex-grow:1"></span>
+          </div>
+          <div class="macro-legend">
+            <div><b><span id="c-${pl.id}-p">0</span> g</b>Protein</div>
+            <div><b><span id="c-${pl.id}-c">0</span> g</b>Karbo</div>
+            <div><b><span id="c-${pl.id}-f">0</span> g</b>Lemak</div>
+          </div>
+        </section>`).join('')}`;
+    calcBuilt = true;
+  }
+  // update angka dengan animasi hitung
+  countUp($('#c-tdee'), n.tdee);
+  countUp($('#c-bmr'), n.bmr);
+  $('#c-act').textContent = `${String(db.profile.act || 1.55).replace('.', ',')} (${ACT_LABEL[db.profile.act] || 'aktivitas sedang'})`;
+  const todayKcal = db.runs.filter((r) => r.date === todayIso()).reduce((a, r) => a + runKcal(r), 0);
+  $('#c-today').textContent = todayKcal ? `Hari ini kamu membakar ±${fmtNum(todayKcal, 0)} kkal dari lari. Kebutuhan hari ini sekitar ${fmtNum(n.tdee + todayKcal, 0)} kkal.` : '';
+  countUp($('#c-bmi'), n.bmi, 1);
+  const info = bmiInfo(n.bmi);
+  const ring = $('#c-ring');
+  const circ = 2 * Math.PI * 42;
+  const pct = Math.min(1, Math.max(0, (n.bmi - 15) / 20));
+  requestAnimationFrame(() => {
+    ring.style.strokeDashoffset = (circ * (1 - pct)).toFixed(1);
+    ring.style.stroke = info.color;
+  });
+  $('#c-bmi-label').textContent = info.label;
+  $('#c-bmi-label').style.color = info.color;
+  $('#c-ideal').textContent = `Berat ideal untuk tinggimu: ${fmtNum(n.ideal[0], 0)}–${fmtNum(n.ideal[1], 0)} kg`;
+  n.plans.forEach((pl) => {
+    countUp($(`#c-${pl.id}`), pl.kcal);
+    ['p', 'c', 'f'].forEach((k) => {
+      countUp($(`#c-${pl.id}-${k}`), pl.m[k]);
+      const kcalPart = pl.m[k] * (k === 'f' ? 9 : 4);
+      $(`#c-${pl.id}-${k}b`).style.flexGrow = Math.max(1, kcalPart);
+    });
+  });
+}
+function initCalc() {
+  fillCalcInputs();
+  const saveProfile = () => {
+    const num = (id) => { const v = parseFloat($(id).value); return isFinite(v) && v > 0 ? v : null; };
+    db.profile = { ...db.profile, weight: num('#p-weight'), height: num('#p-height'), age: num('#p-age'), act: Number($('#p-act').value) };
+    save();
+    renderCalc();
+    updatePace();
+  };
+  ['#p-weight', '#p-height', '#p-age'].forEach((id) => $(id).addEventListener('input', saveProfile));
+  $('#p-act').addEventListener('change', saveProfile);
+  $('#p-sex').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sex]');
+    if (!b) return;
+    db.profile.sex = b.dataset.sex;
+    fillCalcInputs();
+    saveProfile();
+  });
+}
+
+
+/* =========================================================
+   TEMA (daftar tema dibaca otomatis dari themes.css)
+   ========================================================= */
+const THEME_KEY = 'fitlog-theme';
+function discoverThemes() {
+  const out = [];
+  const seen = new Set();
+  for (const sheet of document.styleSheets) {
+    let rules;
+    try { rules = sheet.cssRules; } catch (e) { continue; }   // stylesheet luar (Google Fonts) dilewati
+    for (const r of rules) {
+      if (!r.selectorText) continue;
+      const m = r.selectorText.match(/\[data-theme=["']?([\w-]+)["']?\]/);
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      const g = (k) => r.style.getPropertyValue(k).trim();
+      out.push({
+        id: m[1],
+        name: (g('--theme-name') || m[1]).replace(/^["']|["']$/g, ''),
+        swatch: [g('--bg'), g('--card'), g('--steel'), g('--accent')]
+      });
+    }
+  }
+  return out;
+}
+const currentTheme = () => document.documentElement.getAttribute('data-theme') || 'ocean';
+function applyTheme(id) {
+  document.documentElement.setAttribute('data-theme', id);
+  try { localStorage.setItem(THEME_KEY, id); } catch (e) { /* abaikan */ }
+  C = readColors();
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', C.bg);
+  calcBuilt = false;
+  const active = $('.tab.active');
+  if (active) {
+    if (active.id === 'tab-home') renderHome();
+    if (active.id === 'tab-history') renderHistory();
+    if (active.id === 'tab-calc') renderCalc();
+  }
+}
+function openThemePicker() {
+  const themes = discoverThemes();
+  const draw = () => {
+    const cur = currentTheme();
+    openModal(`
+      <h3>Pilih tema</h3>
+      <div class="theme-grid">
+        ${themes.map((t) => `
+          <button class="theme-opt ${t.id === cur ? 'on' : ''}" data-theme-id="${esc(t.id)}" aria-pressed="${t.id === cur}">
+            <span class="theme-sw">${t.swatch.map((c) => `<span style="background:${esc(c)}"></span>`).join('')}</span>
+            <span class="theme-name">${esc(t.name)}${t.id === cur ? ' · aktif' : ''}</span>
+          </button>`).join('')}
+      </div>
+      <p class="xs muted">Tema tersimpan di perangkat ini. Tambah tema baru lewat file themes.css.</p>
+      <button class="btn" data-a="close">Selesai</button>`,
+    (b) => {
+      $('[data-a=close]', b).onclick = closeModal;
+      $$('[data-theme-id]', b).forEach((btn) => {
+        btn.onclick = () => { applyTheme(btn.dataset.themeId); draw(); };
+      });
+    });
+  };
+  draw();
 }
 
 /* =========================================================
@@ -1000,6 +1279,7 @@ document.addEventListener('click', (e) => {
   if (d.delRun) return deleteEntry('run', d.delRun);
   switch (d.act) {
     case 'edit-goals': return editGoals();
+    case 'theme': return openThemePicker();
     case 'export': return exportData();
     case 'import': return $('#import-file').click();
     case 'wipe': return wipeAll();
@@ -1023,6 +1303,7 @@ document.addEventListener('keydown', (e) => {
 function init() {
   initGymForm();
   initRunForm();
+  initCalc();
   refreshDatalist();
   resetGymForm();
   resetRunForm();

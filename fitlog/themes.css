@@ -1,0 +1,134 @@
+/* =========================================================
+   FitLog — TEMA WARNA
+   ---------------------------------------------------------
+   Cara menambah tema baru:
+   1. Salin satu blok tema di bawah (dari [data-theme=...] sampai } ).
+   2. Ganti id di [data-theme="..."] (huruf kecil, tanpa spasi).
+   3. Ganti --theme-name (nama yang tampil di aplikasi).
+   4. Ganti kode warnanya. Simpan, selesai: tema otomatis muncul
+      di pilihan tema aplikasi (ikon palet di Beranda).
+
+   Arti setiap warna:
+   --bg            latar halaman
+   --card          latar kartu
+   --field         latar kolom isian
+   --line          garis tepi kartu & kolom
+   --steel         warna sekunder (ikon gym di "Hari ini")
+   --text          teks utama
+   --muted         teks abu-abu (label, keterangan)
+   --soft          teks sedikit redup
+   --placeholder   teks contoh di kolom isian
+   --accent        warna utama (tombol, chip aktif, grafik)
+   --accent-rgb    warna utama dalam format R, G, B (untuk efek glow)
+   --accent-2      ujung gradasi grafik batang
+   --accent-ink    warna teks DI ATAS tombol/aksen
+   --accent-bg     latar lembut beraksen (banner, tag)
+   --accent-line   garis tepi beraksen
+   --accent-soft   teks aksen yang lebih terang
+   --gym           penanda hari gym (titik kalender, garis riwayat)
+   --hero          warna gradasi kartu besar (ringkasan lari, TDEE)
+   --nav-bg        latar menu bawah (boleh transparan)
+   --warn          kuning peringatan (BMI kurus/berlebih)
+   --red           merah (hapus, BMI obesitas)
+   ========================================================= */
+
+/* Tema bawaan (dipakai kalau belum memilih tema) */
+:root, [data-theme="ocean"] {
+  --theme-name: "Ocean";
+  --bg: #0B132B;
+  --card: #1C2541;
+  --field: #141D38;
+  --line: #2C3D5C;
+  --steel: #3A506B;
+  --text: #EEF3F8;
+  --muted: #9DB0C9;
+  --soft: #C7D3E3;
+  --placeholder: #61739A;
+  --accent: #5BC0BE;
+  --accent-rgb: 91, 192, 190;
+  --accent-2: #3E8F95;
+  --accent-ink: #0B132B;
+  --accent-bg: #203A50;
+  --accent-line: #3E7A86;
+  --accent-soft: #A6E4E2;
+  --gym: #8FA6C4;
+  --hero: #24456A;
+  --nav-bg: rgba(11, 19, 43, 0.92);
+  --warn: #F2C14E;
+  --red: #FF7A7A;
+}
+
+[data-theme="volt"] {
+  --theme-name: "Volt";
+  --bg: #0E0F10;
+  --card: #18191B;
+  --field: #121314;
+  --line: #2A2C2F;
+  --steel: #3A3D42;
+  --text: #F2F2F0;
+  --muted: #9A9EA3;
+  --soft: #C9CCD0;
+  --placeholder: #6B6F75;
+  --accent: #C8F25A;
+  --accent-rgb: 200, 242, 90;
+  --accent-2: #8FB33A;
+  --accent-ink: #0E0F10;
+  --accent-bg: #232A12;
+  --accent-line: #3F4D1C;
+  --accent-soft: #DDF79A;
+  --gym: #FF8A3D;
+  --hero: #2A3315;
+  --nav-bg: rgba(14, 15, 16, 0.92);
+  --warn: #FFB547;
+  --red: #FF6B6B;
+}
+
+[data-theme="sunset"] {
+  --theme-name: "Sunset";
+  --bg: #1A1423;
+  --card: #2A1F36;
+  --field: #211A2C;
+  --line: #3D2F4D;
+  --steel: #5A3E6B;
+  --text: #F7EEF2;
+  --muted: #B9A6C4;
+  --soft: #DCCDE3;
+  --placeholder: #7D6B8C;
+  --accent: #FF8A5B;
+  --accent-rgb: 255, 138, 91;
+  --accent-2: #E0577A;
+  --accent-ink: #1A1423;
+  --accent-bg: #3D2834;
+  --accent-line: #7A4A4A;
+  --accent-soft: #FFC2A8;
+  --gym: #C9A0DC;
+  --hero: #4A2A45;
+  --nav-bg: rgba(26, 20, 35, 0.92);
+  --warn: #F2C14E;
+  --red: #FF6B81;
+}
+
+[data-theme="forest"] {
+  --theme-name: "Forest";
+  --bg: #0F1A14;
+  --card: #1A2A21;
+  --field: #14221A;
+  --line: #2A3F33;
+  --steel: #3B5A47;
+  --text: #EEF5EF;
+  --muted: #A3B8AA;
+  --soft: #CADBD0;
+  --placeholder: #6A8272;
+  --accent: #7BD389;
+  --accent-rgb: 123, 211, 137;
+  --accent-2: #4FA463;
+  --accent-ink: #0F1A14;
+  --accent-bg: #20392A;
+  --accent-line: #3F7550;
+  --accent-soft: #B9EBC1;
+  --gym: #D9C27A;
+  --hero: #24452F;
+  --nav-bg: rgba(15, 26, 20, 0.92);
+  --warn: #E8C468;
+  --red: #FF7A7A;
+}

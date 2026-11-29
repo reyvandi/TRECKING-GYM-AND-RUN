@@ -1,9 +1,10 @@
 // Service worker FitLog: cache file aplikasi supaya bisa dibuka offline.
 // Ganti nomor versi di bawah setiap kali kamu mengubah file, supaya cache lama dibuang.
-const CACHE = 'fitlog-v1';
+const CACHE = 'fitlog-v3';
 const ASSETS = [
   './',
   './index.html',
+  './themes.css',
   './style.css',
   './app.js',
   './manifest.json',
